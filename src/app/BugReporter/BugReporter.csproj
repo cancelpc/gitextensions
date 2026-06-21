@@ -4,6 +4,9 @@
     <OutputType>WinExe</OutputType>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <ApplicationIcon>Resources\git-extensions-logo.ico</ApplicationIcon>
+    <PortableSelfContained Condition="'$(PortableSelfContained)' == ''">false</PortableSelfContained>
+    <RuntimeIdentifier Condition="'$(PortableSelfContained)' == 'true' and '$(RuntimeIdentifier)' == ''">win-x64</RuntimeIdentifier>
+    <SelfContained Condition="'$(PortableSelfContained)' == 'true'">true</SelfContained>
   </PropertyGroup>
 
   <ItemGroup>

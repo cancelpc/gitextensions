@@ -28,7 +28,7 @@
 
     ============================================================
     -->
-  <Target Name="_EnumeratePlugins" AfterTargets="AfterBuild">
+  <Target Name="_EnumeratePlugins" AfterTargets="AfterBuild" Condition="Exists('$(ArtifactsPluginsDir)')">
 
     <ItemGroup>
       <Folders Include="$([System.IO.Directory]::GetDirectories(&quot;$(ArtifactsPluginsDir)&quot;))" />

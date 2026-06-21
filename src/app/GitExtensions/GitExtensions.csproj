@@ -11,6 +11,9 @@
     <StartupObject />
 
     <IsPublishable>true</IsPublishable>
+    <PortableSelfContained Condition="'$(PortableSelfContained)' == ''">false</PortableSelfContained>
+    <RuntimeIdentifier Condition="'$(PortableSelfContained)' == 'true' and '$(RuntimeIdentifier)' == ''">win-x64</RuntimeIdentifier>
+    <SelfContained Condition="'$(PortableSelfContained)' == 'true'">true</SelfContained>
     <PublishDir Condition="'$(IsPublishable)' == 'true'">$(AppPublishDir)</PublishDir>
     <ApplicationManifest>app.manifest</ApplicationManifest>
   </PropertyGroup>

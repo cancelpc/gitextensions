@@ -85,6 +85,6 @@
   <Target Name="DownloadPluginManager" BeforeTargets="BeforeBuild">
     <Exec
       Condition="!Exists('$(PluginManagerSourceDir)\GitExtensions.PluginManager')"
-      Command="powershell.exe $(MSBuildProjectDirectory)\..\eng\Download-PluginManager.ps1 -ExtractRootPath '$(PluginManagerSourceDir)\GitExtensions.PluginManager'" />
+      Command='powershell.exe -ExecutionPolicy Bypass -File "$(MSBuildProjectDirectory)\..\eng\Download-PluginManager.ps1" -ExtractRootPath "$(PluginManagerSourceDir)\GitExtensions.PluginManager"' />
   </Target>
 </Project>

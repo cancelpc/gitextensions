@@ -53,7 +53,7 @@
   <Target Name="_DownloadPluginManager">
     <Exec 
       Condition="!Exists('$(_PluginManagerPath)')"
-      Command="powershell.exe $(RepoRoot)\eng\Download-PluginManager.ps1 -ExtractRootPath '$(_PluginManagerPath)'" />
+      Command='powershell.exe -ExecutionPolicy Bypass -File "$(RepoRoot)\eng\Download-PluginManager.ps1" -ExtractRootPath "$(_PluginManagerPath)"' />
   </Target>
 
   <!--
@@ -93,24 +93,46 @@
     See https://github.com/gitextensions/gitextensions/issues/10337 for more details.
     ============================================================
     -->
-    <Target Name="_PatchRuntimeConfigJson" AfterTargets="Publish">
+    <Target Name="_PatchRuntimeConfigJson" AfterTargets="Publish" Condition="'$(PortableSelfContained)' != 'true'">
       <ItemGroup>
         <RuntimeConfigJsonFiles Include="$(AppPublishDir)\*.runtimeconfig.json"/>
       </ItemGroup>
   
-      <Exec Command="powershell.exe $(RepoRoot)\eng\Patch-RuntimeConfigJsonFiles.ps1 '@(RuntimeConfigJsonFiles)'" />
+      <Exec Command='powershell.exe -ExecutionPolicy Bypass -File "$(RepoRoot)\eng\Patch-RuntimeConfigJsonFiles.ps1" "@(RuntimeConfigJsonFiles)"' />
     </Target>
 
   <!--
     ============================================================
-                       _EnsureBundleContent
+                      _BuildPluginProjects
+
+    Builds plugin projects so their outputs are available for
+    bundling into the portable package.
+    ============================================================
+    -->
+  <Target Name="_BuildPluginProjects">
+    <ItemGroup>
+      <PluginProjects Include="$(RepoRoot)src\plugins\**\*.csproj" />
+    </ItemGroup>
+
+    <MSBuild
+            Projects="@(PluginProjects)"
+            Targets="Restore;Build"
+            BuildInParallel="true"
+            Properties="Configuration=$(Configuration);ContinuousIntegrationBuild=$(ContinuousIntegrationBuild)" />
+  </Target>
+
+  <!--
+    ============================================================
+                      _EnsureBundleContent
 
     Copies all necessary files for the pack step.
     ============================================================
     -->
-  <Target Name="_EnsureBundleContent">
+  <Target Name="_EnsureBundleContent" DependsOnTargets="_BuildPluginProjects">
     <PropertyGroup>
       <ContinuousIntegrationBuild Condition="'$(ContinuousIntegrationBuild)' == ''">false</ContinuousIntegrationBuild>
+      <_ResolvedSolutionPath Condition="'$(SolutionPath)' != ''">$(SolutionPath)</_ResolvedSolutionPath>
+      <_ResolvedSolutionPath Condition="'$(_ResolvedSolutionPath)' == ''">$([MSBuild]::NormalizePath('$(RepoRoot)', 'GitExtensions.slnx'))</_ResolvedSolutionPath>
 
       <_UserDictionariesSourceDir>$([MSBuild]::NormalizeDirectory('$(RepoRoot)', 'Bin', 'Dictionaries'))</_UserDictionariesSourceDir>
       <_UserDictionariesPublishDir>$([MSBuild]::NormalizeDirectory('$(AppPublishDir)', 'Dictionaries'))</_UserDictionariesPublishDir>
@@ -123,19 +145,31 @@
       <_PluginManagerPublishDir>$([MSBuild]::NormalizeDirectory('$(_AppUserPluginsPublishDir)', 'GitExtensions.PluginManager'))</_PluginManagerPublishDir>
     </PropertyGroup>
 
-    <!-- Determine plugins assemblies and their required references -->
-    <_GetPluginAssembliesCodeTask
-          SolutionPath="$(SolutionPath)"
-          BuildConfiguration="$(Configuration)"
-          IsContinuousIntegrationBuild="$(ContinuousIntegrationBuild)">
-      <Output ItemName="CollectedPluginAssemblies" TaskParameter="Output"/>
-    </_GetPluginAssembliesCodeTask>
-
     <ItemGroup>
       <UserDictionaries Include="$(_UserDictionariesSourceDir)\*.dic" />
     </ItemGroup>
 
     <ItemGroup>
+      <!-- Determine plugins assemblies and their required references -->
+      <_PortablePluginFiles Include="$(ArtifactsPluginsDir)\**\*.*" Condition="'$(PortableSelfContained)' == 'true'" />
+      <_PortablePluginFiles>
+        <DestinationFiles>$([System.String]::Copy('%(Identity)').Replace('$(ArtifactsPluginsDir)', '$(_AppPluginsPublishDir)'))</DestinationFiles>
+      </_PortablePluginFiles>
+
+      <PluginProjects Include="$(RepoRoot)src\plugins\**\*.csproj" Condition="'$(PortableSelfContained)' != 'true'" />
+    <!-- Collect resources for UserPlugins -->
+      <UserPluginResources Include="$(_PluginManagerBinPath)\**\*.*" />
+    </ItemGroup>
+
+    <_GetPluginAssembliesCodeTask
+          SolutionPath="$(_ResolvedSolutionPath)"
+          BuildConfiguration="$(Configuration)"
+          IsContinuousIntegrationBuild="$(ContinuousIntegrationBuild)"
+          Condition="'$(PortableSelfContained)' != 'true'">
+      <Output ItemName="CollectedPluginAssemblies" TaskParameter="Output"/>
+    </_GetPluginAssembliesCodeTask>
+
+    <ItemGroup Condition="'$(PortableSelfContained)' != 'true'">
       <!-- Collect plugin and their direct reference -->
       <PluginAssemblies Include="@(CollectedPluginAssemblies)" />
       <PluginAssemblies Remove="@(PluginAssemblies)" Condition="$([System.String]::Copy('%(Filename)').EndsWith('.resources'))" />
@@ -147,8 +181,6 @@
       <PluginResourcesAssemblies>
         <DestinationFiles>$([System.String]::Copy('%(Identity)').Replace('%(BasePath)', '$(_AppPluginsPublishDir)'))</DestinationFiles>
       </PluginResourcesAssemblies>
-      <!-- Collect resources for UserPlugins -->
-      <UserPluginResources Include="$(_PluginManagerBinPath)\**\*.*" />
     </ItemGroup>
 
     <!-- Copy the dictionaries to the Dictionaries folder -->
@@ -175,12 +207,21 @@
             SourceFiles="@(PluginAssemblies)"
             DestinationFolder="$(_AppPluginsPublishDir)"
             ContinueOnError="ErrorAndStop"
+            Condition="'$(PortableSelfContained)' != 'true'"
           />
     <!-- Copy the plugins' resources to the Plugins folder -->
     <Copy
             SourceFiles="@(PluginResourcesAssemblies)"
             DestinationFiles="@(PluginResourcesAssemblies->'%(DestinationFiles)')"
             ContinueOnError="ErrorAndStop"
+            Condition="'$(PortableSelfContained)' != 'true'"
+          />
+    <!-- Copy the full plugin output tree for portable self-contained bundles -->
+    <Copy
+            SourceFiles="@(_PortablePluginFiles)"
+            DestinationFiles="@(_PortablePluginFiles->'%(DestinationFiles)')"
+            ContinueOnError="ErrorAndStop"
+            Condition="'$(PortableSelfContained)' == 'true'"
           />
     <!-- Copy the PluginManager to the UserPlugins folder -->
     <Copy
@@ -198,9 +239,9 @@
     Checks whether all files that are present in $(PublishDir) are delcared in Setup/Product.wxs.
     ============================================================
     -->
-  <Target Name="_CheckBundlesConsistent" AfterTargets="Publish" DependsOnTargets="_PublishTranslations;_DownloadPluginManager;_EnsureBundleContent;_CleanupBeforePack">
+  <Target Name="_CheckBundlesConsistent" AfterTargets="Publish" DependsOnTargets="_PublishTranslations;_DownloadPluginManager;_EnsureBundleContent;_CleanupBeforePack" Condition="'$(PortableSelfContained)' != 'true'">
     <Exec
-        Command="powershell.exe .\setup\installer\Check-BundlesConsistent.ps1 '$(PublishDir)'"
+        Command='powershell.exe -ExecutionPolicy Bypass -File ".\setup\installer\Check-BundlesConsistent.ps1" "$(PublishDir)"'
         WorkingDirectory="$(RepoRoot)"
         EchoOff="true"
         ConsoleToMsBuild="true"
@@ -220,7 +261,7 @@
     -->
   <Target Name="CreatePortable"
           AfterTargets="Publish"
-          DependsOnTargets="_RetrieveCurrentBuildVersion;_PatchRuntimeConfigJson;_CheckBundlesConsistent">
+          DependsOnTargets="_RetrieveCurrentBuildVersion;_PatchRuntimeConfigJson;_PublishTranslations;_DownloadPluginManager;_EnsureBundleContent;_CleanupBeforePack;_CheckBundlesConsistent">
     <PropertyGroup>
       <_TargetAppConfig>@(AppConfigFileDestination)</_TargetAppConfig>
 
@@ -230,10 +271,11 @@
 
       <!-- Resolve the output file -->
       <_PublishPortableVersionSuffix>-$(CurrentBuildVersion.ToString())</_PublishPortableVersionSuffix>
+      <_PublishPortableKindSuffix Condition="'$(PortableSelfContained)' == 'true'">-self-contained</_PublishPortableKindSuffix>
 
       <!-- This property comes from GitInfo package, but can be overriden on AppVeyor -->
       <_PublishPortableCommitHashSuffix Condition="'$(GitCommit)' != ''">-$(GitCommit)</_PublishPortableCommitHashSuffix>
-      <_PublishPortableFileName>GitExtensions-Portable-$(TargetPlatform)$(_PublishPortableVersionSuffix)$(_PublishPortableCommitHashSuffix).zip</_PublishPortableFileName>
+      <_PublishPortableFileName>GitExtensions-Portable-$(TargetPlatform)$(_PublishPortableKindSuffix)$(_PublishPortableVersionSuffix)$(_PublishPortableCommitHashSuffix).zip</_PublishPortableFileName>
       <_PublishPortablePath>$([MSBuild]::NormalizePath('$(ArtifactsPublishDir)', '$(_PublishPortableFileName)'))</_PublishPortablePath>
 
       <!-- We want to archive the whole publish folder, so get one level up -->
@@ -269,7 +311,7 @@
     Creates an MSI.
     ============================================================
     -->
-  <Target Name="CreateMsi" AfterTargets="CreatePortable">
+  <Target Name="CreateMsi" AfterTargets="CreatePortable" Condition="'$(PortableSelfContained)' != 'true'">
     <PropertyGroup>
       <_AppVeyorSuffix>$(ARTIFACT_BUILD_SUFFIX)</_AppVeyorSuffix>
       <_PublishMsiVersionSuffix>-$(CurrentBuildVersion.ToString())$(_AppVeyorSuffix)</_PublishMsiVersionSuffix>

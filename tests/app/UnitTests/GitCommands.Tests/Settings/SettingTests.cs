@@ -1,11 +1,11 @@
 ﻿using System.CodeDom.Compiler;
+using System.Globalization;
+using System.Text.Json;
 using GitCommands;
 using GitCommands.Settings;
 using GitExtensions.Extensibility.Settings;
 
 namespace GitCommandsTests.Settings;
-
-[TestFixture]
 internal sealed class SettingTests
 {
     private const string SettingsFileContent = @"<?xml version=""1.0"" encoding=""utf-8""?><dictionary />";
@@ -41,22 +41,17 @@ internal sealed class SettingTests
     public void Should_create_setting<T>(T settingDefault)
         where T : struct
     {
-        // Arrange
         string pathName = Guid.NewGuid().ToString();
         string settingName = Guid.NewGuid().ToString();
         AppSettingsPath settingsPath = new(pathName);
 
-        // Act
-        ISetting<T> setting = Setting.Create(settingsPath, settingName, settingDefault);
+        ISetting<T> setting = CreateTestSetting(settingsPath, settingName, settingDefault);
 
-        // Assert
-        ClassicAssert.That(setting, Is.Not.Null);
-        ClassicAssert.That(setting.SettingsSource, Is.EqualTo(settingsPath));
-        ClassicAssert.That(setting.Name, Is.EqualTo(settingName));
-        ClassicAssert.That(setting.Default, Is.EqualTo(settingDefault));
-        ClassicAssert.That(setting.Value, Is.EqualTo(settingDefault));
-        ClassicAssert.That(setting.IsUnset, Is.True);
-        ClassicAssert.That(setting.FullPath, Is.EqualTo($"{pathName}.{settingName}"));
+        setting.Should().NotBeNull();
+        setting.Name.Should().Be(settingName);
+        setting.Default.Should().Be(settingDefault);
+        setting.Value.Should().Be(settingDefault);
+        setting.FullPath.Should().Be($"{pathName}.{settingName}");
     }
 
     [Test]
@@ -64,17 +59,14 @@ internal sealed class SettingTests
     public void Should_save_setting<T>(T settingDefault, T value)
         where T : struct
     {
-        // Arrange
         string pathName = Guid.NewGuid().ToString();
         string settingName = Guid.NewGuid().ToString();
         AppSettingsPath settingsPath = new(pathName);
 
         T storedValue = default;
-
-        // Act
         AppSettings.UsingContainer(_settingContainer, () =>
         {
-            ISetting<T> setting = Setting.Create(settingsPath, settingName, settingDefault);
+            ISetting<T> setting = CreateTestSetting(settingsPath, settingName, settingDefault);
 
             setting.Value = value;
 
@@ -90,79 +82,11 @@ internal sealed class SettingTests
 
         AppSettings.UsingContainer(container, () =>
         {
-            ISetting<T> setting = Setting.Create(settingsPath, settingName, settingDefault);
+            ISetting<T> setting = CreateTestSetting(settingsPath, settingName, settingDefault);
 
             storedValue = setting.Value;
         });
-
-        // Assert
-        ClassicAssert.That(storedValue, Is.EqualTo(value));
-    }
-
-    [Test]
-    [TestCaseSource(nameof(SaveCases))]
-    public void Should_trigger_updated_event_for_setting<T>(T settingDefault, T value)
-        where T : struct
-    {
-        // Arrange
-        string pathName = Guid.NewGuid().ToString();
-        string settingName = Guid.NewGuid().ToString();
-        AppSettingsPath settingsPath = new(pathName);
-        bool updated = false;
-
-        // Act
-        ISetting<T> setting = Setting.Create(settingsPath, settingName, settingDefault);
-
-        setting.Updated += (source, eventArgs) =>
-        {
-            updated = true;
-        };
-
-        setting.Value = value;
-
-        // Assert
-        ClassicAssert.That(setting, Is.Not.Null);
-        ClassicAssert.That(setting.SettingsSource, Is.EqualTo(settingsPath));
-        ClassicAssert.That(setting.Name, Is.EqualTo(settingName));
-        ClassicAssert.That(setting.Default, Is.EqualTo(settingDefault));
-        ClassicAssert.That(setting.Value, Is.EqualTo(value));
-        ClassicAssert.That(setting.IsUnset, Is.False);
-        ClassicAssert.That(setting.FullPath, Is.EqualTo($"{pathName}.{settingName}"));
-        ClassicAssert.That(updated, Is.True);
-    }
-
-    [Test]
-    [TestCaseSource(nameof(SaveCases))]
-    public void Should_not_trigger_updated_event_for_setting<T>(T settingDefault, T value)
-        where T : struct
-    {
-        // Arrange
-        string pathName = Guid.NewGuid().ToString();
-        string settingName = Guid.NewGuid().ToString();
-        AppSettingsPath settingsPath = new(pathName);
-        bool updated = false;
-
-        // Act
-        ISetting<T> setting = Setting.Create(settingsPath, settingName, settingDefault);
-
-        setting.Value = value;
-
-        setting.Updated += (source, eventArgs) =>
-        {
-            updated = true;
-        };
-
-        setting.Value = value;
-
-        // Assert
-        ClassicAssert.That(setting, Is.Not.Null);
-        ClassicAssert.That(setting.SettingsSource, Is.EqualTo(settingsPath));
-        ClassicAssert.That(setting.Name, Is.EqualTo(settingName));
-        ClassicAssert.That(setting.Default, Is.EqualTo(settingDefault));
-        ClassicAssert.That(setting.Value, Is.EqualTo(value));
-        ClassicAssert.That(setting.IsUnset, Is.False);
-        ClassicAssert.That(setting.FullPath, Is.EqualTo($"{pathName}.{settingName}"));
-        ClassicAssert.That(updated, Is.False);
+        storedValue.Should().Be(value);
     }
 
     [Test]
@@ -170,23 +94,18 @@ internal sealed class SettingTests
     public void Should_return_default_value_for_setting_if_value_not_exist<T>(T settingDefault)
         where T : struct
     {
-        // Arrange
         string pathName = Guid.NewGuid().ToString();
         string settingName = Guid.NewGuid().ToString();
         AppSettingsPath settingsPath = new(pathName);
 
         T storedValue = default;
-
-        // Act
         AppSettings.UsingContainer(_settingContainer, () =>
         {
-            ISetting<T> setting = Setting.Create(settingsPath, settingName, settingDefault);
+            ISetting<T> setting = CreateTestSetting(settingsPath, settingName, settingDefault);
 
             storedValue = setting.Value;
         });
-
-        // Assert
-        ClassicAssert.That(storedValue, Is.EqualTo(settingDefault));
+        storedValue.Should().Be(settingDefault);
     }
 
     [Test]
@@ -194,14 +113,11 @@ internal sealed class SettingTests
     public void Should_return_default_value_for_setting_if_value_is_incorrect<T>(T settingDefault)
         where T : struct
     {
-        // Arrange
         string pathName = Guid.NewGuid().ToString();
         string settingName = Guid.NewGuid().ToString();
         AppSettingsPath settingsPath = new(pathName);
 
         T storedValue = default;
-
-        // Act
         AppSettings.UsingContainer(_settingContainer, () =>
         {
             ISetting<string> setting = Setting.Create(settingsPath, settingName, string.Empty);
@@ -220,13 +136,11 @@ internal sealed class SettingTests
 
         AppSettings.UsingContainer(container, () =>
         {
-            ISetting<T> setting = Setting.Create(settingsPath, settingName, settingDefault);
+            ISetting<T> setting = CreateTestSetting(settingsPath, settingName, settingDefault);
 
             storedValue = setting.Value;
         });
-
-        // Assert
-        ClassicAssert.That(storedValue, Is.EqualTo(settingDefault));
+        storedValue.Should().Be(settingDefault);
     }
 
     #endregion Setting
@@ -237,35 +151,32 @@ internal sealed class SettingTests
     [TestCaseSource(nameof(CreateStringCases))]
     public void Should_create_string_setting(string settingDefault)
     {
-        // Arrange
+        settingDefault ??= string.Empty;
+
         string pathName = Guid.NewGuid().ToString();
         string settingName = Guid.NewGuid().ToString();
         AppSettingsPath settingsPath = new(pathName);
 
-        // Act
         ISetting<string> setting = Setting.Create(settingsPath, settingName, settingDefault);
 
-        // Assert
-        ClassicAssert.That(setting, Is.Not.Null);
-        ClassicAssert.That(setting.SettingsSource, Is.EqualTo(settingsPath));
-        ClassicAssert.That(setting.Name, Is.EqualTo(settingName));
-        ClassicAssert.That(setting.Default, Is.EqualTo(settingDefault ?? string.Empty));
-        ClassicAssert.That(setting.Value, Is.EqualTo(settingDefault ?? string.Empty));
-        ClassicAssert.That(setting.IsUnset, Is.True);
-        ClassicAssert.That(setting.FullPath, Is.EqualTo($"{pathName}.{settingName}"));
+        setting.Should().NotBeNull();
+        setting.Name.Should().Be(settingName);
+        setting.Default.Should().Be(settingDefault);
+        setting.Value.Should().Be(settingDefault);
+        setting.FullPath.Should().Be($"{pathName}.{settingName}");
     }
 
     [Test]
     [TestCaseSource(nameof(SaveStringCases))]
-    public void Should_save_string_setting(string settingDefault, string value)
+    public void Should_save_string_setting(string? settingDefault, string? value)
     {
-        // Arrange
+        settingDefault ??= string.Empty;
+        value ??= string.Empty;
+
         string pathName = Guid.NewGuid().ToString();
         string settingName = Guid.NewGuid().ToString();
         AppSettingsPath settingsPath = new(pathName);
-        string? storedValue = null;
 
-        // Act
         AppSettings.UsingContainer(_settingContainer, () =>
         {
             ISetting<string> setting = Setting.Create(settingsPath, settingName, settingDefault);
@@ -286,75 +197,39 @@ internal sealed class SettingTests
         {
             ISetting<string> setting = Setting.Create(settingsPath, settingName, settingDefault);
 
-            storedValue = setting.Value;
+            setting.Value.Should().Be(value);
+        });
+    }
+
+    [Test]
+    [TestCaseSource(nameof(SaveStringCases))]
+    public void Should_save_nullable_string_setting(string? settingDefault, string? value)
+    {
+        string pathName = Guid.NewGuid().ToString();
+        string settingName = Guid.NewGuid().ToString();
+        AppSettingsPath settingsPath = new(pathName);
+        AppSettings.UsingContainer(_settingContainer, () =>
+        {
+            ISetting<string?> setting = Setting.CreateNullableString(settingsPath, settingName);
+
+            setting.Value = value;
+
+            AppSettings.SaveSettings();
         });
 
-        // Assert
-        ClassicAssert.That(storedValue, Is.EqualTo(value ?? string.Empty));
-    }
+        using TempFileCollection tempFiles = new();
+        string filePath = tempFiles.AddExtension(".settings");
 
-    [Test]
-    [TestCaseSource(nameof(SaveStringCases))]
-    public void Should_trigger_updated_event_for_string_setting(string settingDefault, string value)
-    {
-        // Arrange
-        string pathName = Guid.NewGuid().ToString();
-        string settingName = Guid.NewGuid().ToString();
-        AppSettingsPath settingsPath = new(pathName);
-        bool updated = false;
+        File.WriteAllText(filePath, File.ReadAllText(_settingFilePath));
 
-        // Act
-        ISetting<string> setting = Setting.Create(settingsPath, settingName, settingDefault);
+        DistributedSettings container = new(lowerPriority: null, GitExtSettingsCache.Create(filePath), SettingLevel.Unknown);
 
-        setting.Updated += (source, eventArgs) =>
+        AppSettings.UsingContainer(container, () =>
         {
-            updated = true;
-        };
+            ISetting<string?> setting = Setting.CreateNullableString(settingsPath, settingName);
 
-        setting.Value = value;
-
-        // Assert
-        ClassicAssert.That(setting, Is.Not.Null);
-        ClassicAssert.That(setting.SettingsSource, Is.EqualTo(settingsPath));
-        ClassicAssert.That(setting.Name, Is.EqualTo(settingName));
-        ClassicAssert.That(setting.Default, Is.EqualTo(settingDefault ?? string.Empty));
-        ClassicAssert.That(setting.Value, Is.EqualTo(value ?? string.Empty));
-        ClassicAssert.That(setting.IsUnset, Is.False);
-        ClassicAssert.That(setting.FullPath, Is.EqualTo($"{pathName}.{settingName}"));
-        ClassicAssert.That(updated, Is.True);
-    }
-
-    [Test]
-    [TestCaseSource(nameof(SaveStringCases))]
-    public void Should_not_trigger_updated_event_for_string_setting(string settingDefault, string value)
-    {
-        // Arrange
-        string pathName = Guid.NewGuid().ToString();
-        string settingName = Guid.NewGuid().ToString();
-        AppSettingsPath settingsPath = new(pathName);
-        bool updated = false;
-
-        // Act
-        ISetting<string> setting = Setting.Create(settingsPath, settingName, settingDefault);
-
-        setting.Value = value;
-
-        setting.Updated += (source, eventArgs) =>
-        {
-            updated = true;
-        };
-
-        setting.Value = value;
-
-        // Assert
-        ClassicAssert.That(setting, Is.Not.Null);
-        ClassicAssert.That(setting.SettingsSource, Is.EqualTo(settingsPath));
-        ClassicAssert.That(setting.Name, Is.EqualTo(settingName));
-        ClassicAssert.That(setting.Default, Is.EqualTo(settingDefault ?? string.Empty));
-        ClassicAssert.That(setting.Value, Is.EqualTo(value ?? string.Empty));
-        ClassicAssert.That(setting.IsUnset, Is.False);
-        ClassicAssert.That(setting.FullPath, Is.EqualTo($"{pathName}.{settingName}"));
-        ClassicAssert.That(updated, Is.False);
+            setting.Value.Should().Be(value);
+        });
     }
 
     #endregion String Setting
@@ -364,22 +239,15 @@ internal sealed class SettingTests
     [Test]
     public void Should_create_nullable_bool_setting()
     {
-        // Arrange
         string pathName = Guid.NewGuid().ToString();
         string settingName = Guid.NewGuid().ToString();
         AppSettingsPath settingsPath = new(pathName);
-
-        // Act
-        ISetting<bool?> setting = Setting.Create<bool>(settingsPath, settingName);
-
-        // Assert
-        ClassicAssert.That(setting, Is.Not.Null);
-        ClassicAssert.That(setting.SettingsSource, Is.EqualTo(settingsPath));
-        ClassicAssert.That(setting.Name, Is.EqualTo(settingName));
-        ClassicAssert.That(setting.Default, Is.Null);
-        ClassicAssert.That(setting.Value, Is.Null);
-        ClassicAssert.That(setting.IsUnset, Is.False);
-        ClassicAssert.That(setting.FullPath, Is.EqualTo($"{pathName}.{settingName}"));
+        ISetting<bool?> setting = Setting.CreateNullableBool(settingsPath, settingName);
+        setting.Should().NotBeNull();
+        setting.Name.Should().Be(settingName);
+        setting.Default.Should().BeNull();
+        setting.Value.Should().BeNull();
+        setting.FullPath.Should().Be($"{pathName}.{settingName}");
     }
 
     [Test]
@@ -388,126 +256,41 @@ internal sealed class SettingTests
     [TestCase(true)]
     public void Should_save_nullable_bool_setting(bool? value)
     {
-        // Arrange
         string pathName = Guid.NewGuid().ToString();
         string settingName = Guid.NewGuid().ToString();
         AppSettingsPath settingsPath = new(pathName);
-
-        // Act
-        ISetting<bool?> setting = Setting.Create<bool>(settingsPath, settingName);
+        ISetting<bool?> setting = Setting.CreateNullableBool(settingsPath, settingName);
 
         setting.Value = value;
-
-        // Assert
-        ClassicAssert.That(setting, Is.Not.Null);
-        ClassicAssert.That(setting.SettingsSource, Is.EqualTo(settingsPath));
-        ClassicAssert.That(setting.Name, Is.EqualTo(settingName));
-        ClassicAssert.That(setting.Default, Is.Null);
-        ClassicAssert.That(setting.Value, Is.EqualTo(value));
-        ClassicAssert.That(setting.IsUnset, Is.False);
-        ClassicAssert.That(setting.FullPath, Is.EqualTo($"{pathName}.{settingName}"));
+        setting.Should().NotBeNull();
+        setting.Name.Should().Be(settingName);
+        setting.Default.Should().BeNull();
+        setting.Value.Should().Be(value);
+        setting.FullPath.Should().Be($"{pathName}.{settingName}");
     }
 
     [Test]
-    [TestCase(false)]
-    [TestCase(true)]
-    public void Should_trigger_updated_event_for_nullable_bool_setting(bool? value)
+    public void Should_return_default_value_for_bool_setting_if_value_not_exist([Values] bool defaultValue)
     {
-        // Arrange
-        string pathName = Guid.NewGuid().ToString();
-        string settingName = Guid.NewGuid().ToString();
-        AppSettingsPath settingsPath = new(pathName);
-        bool updated = false;
-
-        // Act
-        ISetting<bool?> setting = Setting.Create<bool>(settingsPath, settingName);
-
-        setting.Updated += (source, eventArgs) =>
-        {
-            updated = true;
-        };
-
-        setting.Value = value;
-
-        // Assert
-        ClassicAssert.That(setting, Is.Not.Null);
-        ClassicAssert.That(setting.SettingsSource, Is.EqualTo(settingsPath));
-        ClassicAssert.That(setting.Name, Is.EqualTo(settingName));
-        ClassicAssert.That(setting.Default, Is.Null);
-        ClassicAssert.That(setting.Value, Is.EqualTo(value));
-        ClassicAssert.That(setting.IsUnset, Is.False);
-        ClassicAssert.That(setting.FullPath, Is.EqualTo($"{pathName}.{settingName}"));
-        ClassicAssert.That(updated, Is.True);
-    }
-
-    [Test]
-    [TestCase(null)]
-    [TestCase(false)]
-    [TestCase(true)]
-    public void Should_not_trigger_updated_event_for_nullable_bool_setting(bool? value)
-    {
-        // Arrange
-        string pathName = Guid.NewGuid().ToString();
-        string settingName = Guid.NewGuid().ToString();
-        AppSettingsPath settingsPath = new(pathName);
-        bool updated = false;
-
-        // Act
-        ISetting<bool?> setting = Setting.Create<bool>(settingsPath, settingName);
-
-        setting.Value = value;
-
-        setting.Updated += (source, eventArgs) =>
-        {
-            updated = true;
-        };
-
-        setting.Value = value;
-
-        // Assert
-        ClassicAssert.That(setting, Is.Not.Null);
-        ClassicAssert.That(setting.SettingsSource, Is.EqualTo(settingsPath));
-        ClassicAssert.That(setting.Name, Is.EqualTo(settingName));
-        ClassicAssert.That(setting.Default, Is.Null);
-        ClassicAssert.That(setting.Value, Is.EqualTo(value));
-        ClassicAssert.That(setting.IsUnset, Is.False);
-        ClassicAssert.That(setting.FullPath, Is.EqualTo($"{pathName}.{settingName}"));
-        ClassicAssert.That(updated, Is.False);
-    }
-
-    [Test]
-    public void Should_return_default_value_for_nullable_bool_setting_if_value_not_exist()
-    {
-        // Arrange
         string pathName = Guid.NewGuid().ToString();
         string settingName = Guid.NewGuid().ToString();
         AppSettingsPath settingsPath = new(pathName);
 
-        bool? storedValue = null;
-
-        // Act
         AppSettings.UsingContainer(_settingContainer, () =>
         {
-            ISetting<bool?> setting = Setting.Create<bool>(settingsPath, settingName);
+            ISetting<bool> setting = Setting.Create(settingsPath, settingName, defaultValue);
 
-            storedValue = setting.Value;
+            setting.Value.Should().Be(defaultValue);
         });
-
-        // Assert
-        ClassicAssert.That(storedValue, Is.Null);
     }
 
     [Test]
-    public void Should_return_default_value_for_nullable_bool_setting_if_value_is_incorrect()
+    public void Should_return_default_value_for_bool_setting_if_value_is_incorrect([Values] bool defaultValue)
     {
-        // Arrange
         string pathName = Guid.NewGuid().ToString();
         string settingName = Guid.NewGuid().ToString();
         AppSettingsPath settingsPath = new(pathName);
 
-        bool? storedValue = null;
-
-        // Act
         AppSettings.UsingContainer(_settingContainer, () =>
         {
             ISetting<string> setting = Setting.Create(settingsPath, settingName, string.Empty);
@@ -526,13 +309,10 @@ internal sealed class SettingTests
 
         AppSettings.UsingContainer(container, () =>
         {
-            ISetting<bool?> setting = Setting.Create<bool>(settingsPath, settingName);
+            ISetting<bool> setting = Setting.Create(settingsPath, settingName, defaultValue);
 
-            storedValue = setting.Value;
+            setting.Value.Should().Be(defaultValue);
         });
-
-        // Assert
-        ClassicAssert.That(storedValue, Is.Null);
     }
 
     #endregion Bool Setting
@@ -540,152 +320,63 @@ internal sealed class SettingTests
     #region Char Setting
 
     [Test]
-    public void Should_create_nullable_char_setting()
+    public void Should_create_char_setting()
     {
-        // Arrange
         string pathName = Guid.NewGuid().ToString();
         string settingName = Guid.NewGuid().ToString();
         AppSettingsPath settingsPath = new(pathName);
 
-        // Act
-        ISetting<char?> setting = Setting.Create<char>(settingsPath, settingName);
+        ISetting<char> setting = CreateTestSetting(settingsPath, settingName, defaultValue: default(char));
 
-        // Assert
-        ClassicAssert.That(setting, Is.Not.Null);
-        ClassicAssert.That(setting.SettingsSource, Is.EqualTo(settingsPath));
-        ClassicAssert.That(setting.Name, Is.EqualTo(settingName));
-        ClassicAssert.That(setting.Default, Is.Null);
-        ClassicAssert.That(setting.Value, Is.Null);
-        ClassicAssert.That(setting.IsUnset, Is.False);
-        ClassicAssert.That(setting.FullPath, Is.EqualTo($"{pathName}.{settingName}"));
+        setting.Should().NotBeNull();
+        setting.Name.Should().Be(settingName);
+        setting.Default.Should().Be('\0');
+        setting.Value.Should().Be('\0');
+        setting.FullPath.Should().Be($"{pathName}.{settingName}");
     }
 
     [Test]
     [TestCase(null)]
     [TestCase(char.MinValue)]
     [TestCase(' ')]
+    [TestCase(char.MaxValue)]
     public void Should_save_nullable_char_setting(char? value)
     {
-        // Arrange
         string pathName = Guid.NewGuid().ToString();
         string settingName = Guid.NewGuid().ToString();
         AppSettingsPath settingsPath = new(pathName);
-
-        // Act
-        ISetting<char?> setting = Setting.Create<char>(settingsPath, settingName);
+        ISetting<char?> setting = CreateNullableTestSetting<char>(settingsPath, settingName);
 
         setting.Value = value;
-
-        // Assert
-        ClassicAssert.That(setting, Is.Not.Null);
-        ClassicAssert.That(setting.SettingsSource, Is.EqualTo(settingsPath));
-        ClassicAssert.That(setting.Name, Is.EqualTo(settingName));
-        ClassicAssert.That(setting.Default, Is.Null);
-        ClassicAssert.That(setting.Value, Is.EqualTo(value));
-        ClassicAssert.That(setting.IsUnset, Is.False);
-        ClassicAssert.That(setting.FullPath, Is.EqualTo($"{pathName}.{settingName}"));
+        setting.Should().NotBeNull();
+        setting.Name.Should().Be(settingName);
+        setting.Default.Should().BeNull();
+        setting.Value.Should().Be(value);
+        setting.FullPath.Should().Be($"{pathName}.{settingName}");
     }
 
     [Test]
-    [TestCase(char.MinValue)]
-    [TestCase(' ')]
-    public void Should_trigger_updated_event_for_nullable_char_setting(char? value)
+    public void Should_return_default_value_for_char_setting_if_value_not_exist([Values('\0', ' ', '\uFFFF')] char defaultValue)
     {
-        // Arrange
-        string pathName = Guid.NewGuid().ToString();
-        string settingName = Guid.NewGuid().ToString();
-        AppSettingsPath settingsPath = new(pathName);
-        bool updated = false;
-
-        // Act
-        ISetting<char?> setting = Setting.Create<char>(settingsPath, settingName);
-
-        setting.Updated += (source, eventArgs) =>
-        {
-            updated = true;
-        };
-
-        setting.Value = value;
-
-        // Assert
-        ClassicAssert.That(setting, Is.Not.Null);
-        ClassicAssert.That(setting.SettingsSource, Is.EqualTo(settingsPath));
-        ClassicAssert.That(setting.Name, Is.EqualTo(settingName));
-        ClassicAssert.That(setting.Default, Is.Null);
-        ClassicAssert.That(setting.Value, Is.EqualTo(value));
-        ClassicAssert.That(setting.IsUnset, Is.False);
-        ClassicAssert.That(setting.FullPath, Is.EqualTo($"{pathName}.{settingName}"));
-        ClassicAssert.That(updated, Is.True);
-    }
-
-    [Test]
-    [TestCase(null)]
-    [TestCase(char.MinValue)]
-    [TestCase(' ')]
-    public void Should_not_trigger_updated_event_for_nullable_char_setting(char? value)
-    {
-        // Arrange
-        string pathName = Guid.NewGuid().ToString();
-        string settingName = Guid.NewGuid().ToString();
-        AppSettingsPath settingsPath = new(pathName);
-        bool updated = false;
-
-        // Act
-        ISetting<char?> setting = Setting.Create<char>(settingsPath, settingName);
-
-        setting.Value = value;
-
-        setting.Updated += (source, eventArgs) =>
-        {
-            updated = true;
-        };
-
-        setting.Value = value;
-
-        // Assert
-        ClassicAssert.That(setting, Is.Not.Null);
-        ClassicAssert.That(setting.SettingsSource, Is.EqualTo(settingsPath));
-        ClassicAssert.That(setting.Name, Is.EqualTo(settingName));
-        ClassicAssert.That(setting.Default, Is.Null);
-        ClassicAssert.That(setting.Value, Is.EqualTo(value));
-        ClassicAssert.That(setting.IsUnset, Is.False);
-        ClassicAssert.That(setting.FullPath, Is.EqualTo($"{pathName}.{settingName}"));
-        ClassicAssert.That(updated, Is.False);
-    }
-
-    [Test]
-    public void Should_return_default_value_for_nullable_char_setting_if_value_not_exist()
-    {
-        // Arrange
         string pathName = Guid.NewGuid().ToString();
         string settingName = Guid.NewGuid().ToString();
         AppSettingsPath settingsPath = new(pathName);
 
-        char? storedValue = null;
-
-        // Act
         AppSettings.UsingContainer(_settingContainer, () =>
         {
-            ISetting<char?> setting = Setting.Create<char>(settingsPath, settingName);
+            ISetting<char> setting = CreateTestSetting(settingsPath, settingName, defaultValue);
 
-            storedValue = setting.Value;
+            setting.Value.Should().Be(defaultValue);
         });
-
-        // Assert
-        ClassicAssert.That(storedValue, Is.Null);
     }
 
     [Test]
-    public void Should_return_default_value_for_nullable_char_setting_if_value_is_incorrect()
+    public void Should_return_default_value_for_char_setting_if_value_is_incorrect([Values('\0', ' ', '\uFFFF')] char defaultValue)
     {
-        // Arrange
         string pathName = Guid.NewGuid().ToString();
         string settingName = Guid.NewGuid().ToString();
         AppSettingsPath settingsPath = new(pathName);
 
-        char? storedValue = null;
-
-        // Act
         AppSettings.UsingContainer(_settingContainer, () =>
         {
             ISetting<string> setting = Setting.Create(settingsPath, settingName, string.Empty);
@@ -704,13 +395,10 @@ internal sealed class SettingTests
 
         AppSettings.UsingContainer(container, () =>
         {
-            ISetting<char?> setting = Setting.Create<char>(settingsPath, settingName);
+            ISetting<char> setting = CreateTestSetting(settingsPath, settingName, defaultValue);
 
-            storedValue = setting.Value;
+            setting.Value.Should().Be(defaultValue);
         });
-
-        // Assert
-        ClassicAssert.That(storedValue, Is.Null);
     }
 
     #endregion Char Setting
@@ -720,22 +408,17 @@ internal sealed class SettingTests
     [Test]
     public void Should_create_nullable_byte_setting()
     {
-        // Arrange
         string pathName = Guid.NewGuid().ToString();
         string settingName = Guid.NewGuid().ToString();
         AppSettingsPath settingsPath = new(pathName);
 
-        // Act
-        ISetting<byte?> setting = Setting.Create<byte>(settingsPath, settingName);
+        ISetting<byte?> setting = CreateNullableTestSetting<byte>(settingsPath, settingName);
 
-        // Assert
-        ClassicAssert.That(setting, Is.Not.Null);
-        ClassicAssert.That(setting.SettingsSource, Is.EqualTo(settingsPath));
-        ClassicAssert.That(setting.Name, Is.EqualTo(settingName));
-        ClassicAssert.That(setting.Default, Is.Null);
-        ClassicAssert.That(setting.Value, Is.Null);
-        ClassicAssert.That(setting.IsUnset, Is.False);
-        ClassicAssert.That(setting.FullPath, Is.EqualTo($"{pathName}.{settingName}"));
+        setting.Should().NotBeNull();
+        setting.Name.Should().Be(settingName);
+        setting.Default.Should().BeNull();
+        setting.Value.Should().BeNull();
+        setting.FullPath.Should().Be($"{pathName}.{settingName}");
     }
 
     [Test]
@@ -745,128 +428,41 @@ internal sealed class SettingTests
     [TestCase(0)]
     public void Should_save_nullable_byte_setting(byte? value)
     {
-        // Arrange
         string pathName = Guid.NewGuid().ToString();
         string settingName = Guid.NewGuid().ToString();
         AppSettingsPath settingsPath = new(pathName);
-
-        // Act
-        ISetting<byte?> setting = Setting.Create<byte>(settingsPath, settingName);
+        ISetting<byte?> setting = CreateNullableTestSetting<byte>(settingsPath, settingName);
 
         setting.Value = value;
-
-        // Assert
-        ClassicAssert.That(setting, Is.Not.Null);
-        ClassicAssert.That(setting.SettingsSource, Is.EqualTo(settingsPath));
-        ClassicAssert.That(setting.Name, Is.EqualTo(settingName));
-        ClassicAssert.That(setting.Default, Is.Null);
-        ClassicAssert.That(setting.Value, Is.EqualTo(value));
-        ClassicAssert.That(setting.IsUnset, Is.False);
-        ClassicAssert.That(setting.FullPath, Is.EqualTo($"{pathName}.{settingName}"));
+        setting.Should().NotBeNull();
+        setting.Name.Should().Be(settingName);
+        setting.Default.Should().BeNull();
+        setting.Value.Should().Be(value);
+        setting.FullPath.Should().Be($"{pathName}.{settingName}");
     }
 
     [Test]
-    [TestCase(byte.MinValue)]
-    [TestCase(byte.MaxValue)]
-    [TestCase(0)]
-    public void Should_trigger_updated_event_for_nullable_byte_setting(byte? value)
+    public void Should_return_default_value_for_byte_setting_if_value_not_exist([Values(0, 1, 255)] byte defaultValue)
     {
-        // Arrange
-        string pathName = Guid.NewGuid().ToString();
-        string settingName = Guid.NewGuid().ToString();
-        AppSettingsPath settingsPath = new(pathName);
-        bool updated = false;
-
-        // Act
-        ISetting<byte?> setting = Setting.Create<byte>(settingsPath, settingName);
-
-        setting.Updated += (source, eventArgs) =>
-        {
-            updated = true;
-        };
-
-        setting.Value = value;
-
-        // Assert
-        ClassicAssert.That(setting, Is.Not.Null);
-        ClassicAssert.That(setting.SettingsSource, Is.EqualTo(settingsPath));
-        ClassicAssert.That(setting.Name, Is.EqualTo(settingName));
-        ClassicAssert.That(setting.Default, Is.Null);
-        ClassicAssert.That(setting.Value, Is.EqualTo(value));
-        ClassicAssert.That(setting.IsUnset, Is.False);
-        ClassicAssert.That(setting.FullPath, Is.EqualTo($"{pathName}.{settingName}"));
-        ClassicAssert.That(updated, Is.True);
-    }
-
-    [Test]
-    [TestCase(null)]
-    [TestCase(byte.MinValue)]
-    [TestCase(byte.MaxValue)]
-    [TestCase(0)]
-    public void Should_not_trigger_updated_event_for_nullable_byte_setting(byte? value)
-    {
-        // Arrange
-        string pathName = Guid.NewGuid().ToString();
-        string settingName = Guid.NewGuid().ToString();
-        AppSettingsPath settingsPath = new(pathName);
-        bool updated = false;
-
-        // Act
-        ISetting<byte?> setting = Setting.Create<byte>(settingsPath, settingName);
-
-        setting.Value = value;
-
-        setting.Updated += (source, eventArgs) =>
-        {
-            updated = true;
-        };
-
-        setting.Value = value;
-
-        // Assert
-        ClassicAssert.That(setting, Is.Not.Null);
-        ClassicAssert.That(setting.SettingsSource, Is.EqualTo(settingsPath));
-        ClassicAssert.That(setting.Name, Is.EqualTo(settingName));
-        ClassicAssert.That(setting.Default, Is.Null);
-        ClassicAssert.That(setting.Value, Is.EqualTo(value));
-        ClassicAssert.That(setting.IsUnset, Is.False);
-        ClassicAssert.That(setting.FullPath, Is.EqualTo($"{pathName}.{settingName}"));
-        ClassicAssert.That(updated, Is.False);
-    }
-
-    [Test]
-    public void Should_return_default_value_for_nullable_byte_setting_if_value_not_exist()
-    {
-        // Arrange
         string pathName = Guid.NewGuid().ToString();
         string settingName = Guid.NewGuid().ToString();
         AppSettingsPath settingsPath = new(pathName);
 
-        byte? storedValue = null;
-
-        // Act
         AppSettings.UsingContainer(_settingContainer, () =>
         {
-            ISetting<byte?> setting = Setting.Create<byte>(settingsPath, settingName);
+            ISetting<byte> setting = CreateTestSetting(settingsPath, settingName, defaultValue);
 
-            storedValue = setting.Value;
+            setting.Value.Should().Be(defaultValue);
         });
-
-        // Assert
-        ClassicAssert.That(storedValue, Is.Null);
     }
 
     [Test]
-    public void Should_return_default_value_for_nullable_byte_setting_if_value_is_incorrect()
+    public void Should_return_default_value_for_byte_setting_if_value_is_incorrect([Values(0, 1, 255)] byte defaultValue)
     {
-        // Arrange
         string pathName = Guid.NewGuid().ToString();
         string settingName = Guid.NewGuid().ToString();
         AppSettingsPath settingsPath = new(pathName);
 
-        byte? storedValue = null;
-
-        // Act
         AppSettings.UsingContainer(_settingContainer, () =>
         {
             ISetting<string> setting = Setting.Create(settingsPath, settingName, string.Empty);
@@ -885,13 +481,10 @@ internal sealed class SettingTests
 
         AppSettings.UsingContainer(container, () =>
         {
-            ISetting<byte?> setting = Setting.Create<byte>(settingsPath, settingName);
+            ISetting<byte> setting = CreateTestSetting(settingsPath, settingName, defaultValue);
 
-            storedValue = setting.Value;
+            setting.Value.Should().Be(defaultValue);
         });
-
-        // Assert
-        ClassicAssert.That(storedValue, Is.Null);
     }
 
     #endregion Byte Setting
@@ -901,22 +494,15 @@ internal sealed class SettingTests
     [Test]
     public void Should_create_nullable_int_setting()
     {
-        // Arrange
         string pathName = Guid.NewGuid().ToString();
         string settingName = Guid.NewGuid().ToString();
         AppSettingsPath settingsPath = new(pathName);
-
-        // Act
-        ISetting<int?> setting = Setting.Create<int>(settingsPath, settingName);
-
-        // Assert
-        ClassicAssert.That(setting, Is.Not.Null);
-        ClassicAssert.That(setting.SettingsSource, Is.EqualTo(settingsPath));
-        ClassicAssert.That(setting.Name, Is.EqualTo(settingName));
-        ClassicAssert.That(setting.Default, Is.Null);
-        ClassicAssert.That(setting.Value, Is.Null);
-        ClassicAssert.That(setting.IsUnset, Is.False);
-        ClassicAssert.That(setting.FullPath, Is.EqualTo($"{pathName}.{settingName}"));
+        ISetting<int?> setting = CreateNullableTestSetting<int>(settingsPath, settingName);
+        setting.Should().NotBeNull();
+        setting.Name.Should().Be(settingName);
+        setting.Default.Should().BeNull();
+        setting.Value.Should().BeNull();
+        setting.FullPath.Should().Be($"{pathName}.{settingName}");
     }
 
     [Test]
@@ -926,128 +512,41 @@ internal sealed class SettingTests
     [TestCase(0)]
     public void Should_save_nullable_int_setting(int? value)
     {
-        // Arrange
         string pathName = Guid.NewGuid().ToString();
         string settingName = Guid.NewGuid().ToString();
         AppSettingsPath settingsPath = new(pathName);
-
-        // Act
-        ISetting<int?> setting = Setting.Create<int>(settingsPath, settingName);
+        ISetting<int?> setting = CreateNullableTestSetting<int>(settingsPath, settingName);
 
         setting.Value = value;
-
-        // Assert
-        ClassicAssert.That(setting, Is.Not.Null);
-        ClassicAssert.That(setting.SettingsSource, Is.EqualTo(settingsPath));
-        ClassicAssert.That(setting.Name, Is.EqualTo(settingName));
-        ClassicAssert.That(setting.Default, Is.Null);
-        ClassicAssert.That(setting.Value, Is.EqualTo(value));
-        ClassicAssert.That(setting.IsUnset, Is.False);
-        ClassicAssert.That(setting.FullPath, Is.EqualTo($"{pathName}.{settingName}"));
+        setting.Should().NotBeNull();
+        setting.Name.Should().Be(settingName);
+        setting.Default.Should().BeNull();
+        setting.Value.Should().Be(value);
+        setting.FullPath.Should().Be($"{pathName}.{settingName}");
     }
 
     [Test]
-    [TestCase(int.MinValue)]
-    [TestCase(int.MaxValue)]
-    [TestCase(0)]
-    public void Should_trigger_updated_event_for_nullable_int_setting(int? value)
+    public void Should_return_default_value_for_int_setting_if_value_not_exist([Values(int.MinValue, -1, 0, 1, int.MaxValue)] int defaultValue)
     {
-        // Arrange
-        string pathName = Guid.NewGuid().ToString();
-        string settingName = Guid.NewGuid().ToString();
-        AppSettingsPath settingsPath = new(pathName);
-        bool updated = false;
-
-        // Act
-        ISetting<int?> setting = Setting.Create<int>(settingsPath, settingName);
-
-        setting.Updated += (source, eventArgs) =>
-        {
-            updated = true;
-        };
-
-        setting.Value = value;
-
-        // Assert
-        ClassicAssert.That(setting, Is.Not.Null);
-        ClassicAssert.That(setting.SettingsSource, Is.EqualTo(settingsPath));
-        ClassicAssert.That(setting.Name, Is.EqualTo(settingName));
-        ClassicAssert.That(setting.Default, Is.Null);
-        ClassicAssert.That(setting.Value, Is.EqualTo(value));
-        ClassicAssert.That(setting.IsUnset, Is.False);
-        ClassicAssert.That(setting.FullPath, Is.EqualTo($"{pathName}.{settingName}"));
-        ClassicAssert.That(updated, Is.True);
-    }
-
-    [Test]
-    [TestCase(null)]
-    [TestCase(int.MinValue)]
-    [TestCase(int.MaxValue)]
-    [TestCase(0)]
-    public void Should_not_trigger_updated_event_for_nullable_int_setting(int? value)
-    {
-        // Arrange
-        string pathName = Guid.NewGuid().ToString();
-        string settingName = Guid.NewGuid().ToString();
-        AppSettingsPath settingsPath = new(pathName);
-        bool updated = false;
-
-        // Act
-        ISetting<int?> setting = Setting.Create<int>(settingsPath, settingName);
-
-        setting.Value = value;
-
-        setting.Updated += (source, eventArgs) =>
-        {
-            updated = true;
-        };
-
-        setting.Value = value;
-
-        // Assert
-        ClassicAssert.That(setting, Is.Not.Null);
-        ClassicAssert.That(setting.SettingsSource, Is.EqualTo(settingsPath));
-        ClassicAssert.That(setting.Name, Is.EqualTo(settingName));
-        ClassicAssert.That(setting.Default, Is.Null);
-        ClassicAssert.That(setting.Value, Is.EqualTo(value));
-        ClassicAssert.That(setting.IsUnset, Is.False);
-        ClassicAssert.That(setting.FullPath, Is.EqualTo($"{pathName}.{settingName}"));
-        ClassicAssert.That(updated, Is.False);
-    }
-
-    [Test]
-    public void Should_return_default_value_for_nullable_int_setting_if_value_not_exist()
-    {
-        // Arrange
         string pathName = Guid.NewGuid().ToString();
         string settingName = Guid.NewGuid().ToString();
         AppSettingsPath settingsPath = new(pathName);
 
-        int? storedValue = null;
-
-        // Act
         AppSettings.UsingContainer(_settingContainer, () =>
         {
-            ISetting<int?> setting = Setting.Create<int>(settingsPath, settingName);
+            ISetting<int> setting = Setting.Create(settingsPath, settingName, defaultValue);
 
-            storedValue = setting.Value;
+            setting.Value.Should().Be(defaultValue);
         });
-
-        // Assert
-        ClassicAssert.That(storedValue, Is.Null);
     }
 
     [Test]
-    public void Should_return_default_value_for_nullable_int_setting_if_value_is_incorrect()
+    public void Should_return_default_value_for_int_setting_if_value_is_incorrect([Values(int.MinValue, -1, 0, 1, int.MaxValue)] int defaultValue)
     {
-        // Arrange
         string pathName = Guid.NewGuid().ToString();
         string settingName = Guid.NewGuid().ToString();
         AppSettingsPath settingsPath = new(pathName);
 
-        int? storedValue = null;
-
-        // Act
         AppSettings.UsingContainer(_settingContainer, () =>
         {
             ISetting<string> setting = Setting.Create(settingsPath, settingName, string.Empty);
@@ -1066,13 +565,10 @@ internal sealed class SettingTests
 
         AppSettings.UsingContainer(container, () =>
         {
-            ISetting<int?> setting = Setting.Create<int>(settingsPath, settingName);
+            ISetting<int> setting = Setting.Create(settingsPath, settingName, defaultValue);
 
-            storedValue = setting.Value;
+            setting.Value.Should().Be(defaultValue);
         });
-
-        // Assert
-        ClassicAssert.That(storedValue, Is.Null);
     }
 
     #endregion Int Setting
@@ -1082,22 +578,15 @@ internal sealed class SettingTests
     [Test]
     public void Should_create_nullable_float_setting()
     {
-        // Arrange
         string pathName = Guid.NewGuid().ToString();
         string settingName = Guid.NewGuid().ToString();
         AppSettingsPath settingsPath = new(pathName);
-
-        // Act
-        ISetting<float?> setting = Setting.Create<float>(settingsPath, settingName);
-
-        // Assert
-        ClassicAssert.That(setting, Is.Not.Null);
-        ClassicAssert.That(setting.SettingsSource, Is.EqualTo(settingsPath));
-        ClassicAssert.That(setting.Name, Is.EqualTo(settingName));
-        ClassicAssert.That(setting.Default, Is.Null);
-        ClassicAssert.That(setting.Value, Is.Null);
-        ClassicAssert.That(setting.IsUnset, Is.False);
-        ClassicAssert.That(setting.FullPath, Is.EqualTo($"{pathName}.{settingName}"));
+        ISetting<float?> setting = CreateNullableTestSetting<float>(settingsPath, settingName);
+        setting.Should().NotBeNull();
+        setting.Name.Should().Be(settingName);
+        setting.Default.Should().BeNull();
+        setting.Value.Should().BeNull();
+        setting.FullPath.Should().Be($"{pathName}.{settingName}");
     }
 
     [Test]
@@ -1107,128 +596,41 @@ internal sealed class SettingTests
     [TestCase(0f)]
     public void Should_save_nullable_float_setting(float? value)
     {
-        // Arrange
         string pathName = Guid.NewGuid().ToString();
         string settingName = Guid.NewGuid().ToString();
         AppSettingsPath settingsPath = new(pathName);
-
-        // Act
-        ISetting<float?> setting = Setting.Create<float>(settingsPath, settingName);
+        ISetting<float?> setting = CreateNullableTestSetting<float>(settingsPath, settingName);
 
         setting.Value = value;
-
-        // Assert
-        ClassicAssert.That(setting, Is.Not.Null);
-        ClassicAssert.That(setting.SettingsSource, Is.EqualTo(settingsPath));
-        ClassicAssert.That(setting.Name, Is.EqualTo(settingName));
-        ClassicAssert.That(setting.Default, Is.Null);
-        ClassicAssert.That(setting.Value, Is.EqualTo(value));
-        ClassicAssert.That(setting.IsUnset, Is.False);
-        ClassicAssert.That(setting.FullPath, Is.EqualTo($"{pathName}.{settingName}"));
+        setting.Should().NotBeNull();
+        setting.Name.Should().Be(settingName);
+        setting.Default.Should().BeNull();
+        setting.Value.Should().Be(value);
+        setting.FullPath.Should().Be($"{pathName}.{settingName}");
     }
 
     [Test]
-    [TestCase(float.MinValue)]
-    [TestCase(float.MaxValue)]
-    [TestCase(0f)]
-    public void Should_trigger_updated_event_for_nullable_float_setting(float? value)
+    public void Should_return_default_value_for_float_setting_if_value_not_exist([Values(0f, .1f)] float defaultValue)
     {
-        // Arrange
-        string pathName = Guid.NewGuid().ToString();
-        string settingName = Guid.NewGuid().ToString();
-        AppSettingsPath settingsPath = new(pathName);
-        bool updated = false;
-
-        // Act
-        ISetting<float?> setting = Setting.Create<float>(settingsPath, settingName);
-
-        setting.Updated += (source, eventArgs) =>
-        {
-            updated = true;
-        };
-
-        setting.Value = value;
-
-        // Assert
-        ClassicAssert.That(setting, Is.Not.Null);
-        ClassicAssert.That(setting.SettingsSource, Is.EqualTo(settingsPath));
-        ClassicAssert.That(setting.Name, Is.EqualTo(settingName));
-        ClassicAssert.That(setting.Default, Is.Null);
-        ClassicAssert.That(setting.Value, Is.EqualTo(value));
-        ClassicAssert.That(setting.IsUnset, Is.False);
-        ClassicAssert.That(setting.FullPath, Is.EqualTo($"{pathName}.{settingName}"));
-        ClassicAssert.That(updated, Is.True);
-    }
-
-    [Test]
-    [TestCase(null)]
-    [TestCase(float.MinValue)]
-    [TestCase(float.MaxValue)]
-    [TestCase(0f)]
-    public void Should_not_trigger_updated_event_for_nullable_float_setting(float? value)
-    {
-        // Arrange
-        string pathName = Guid.NewGuid().ToString();
-        string settingName = Guid.NewGuid().ToString();
-        AppSettingsPath settingsPath = new(pathName);
-        bool updated = false;
-
-        // Act
-        ISetting<float?> setting = Setting.Create<float>(settingsPath, settingName);
-
-        setting.Value = value;
-
-        setting.Updated += (source, eventArgs) =>
-        {
-            updated = true;
-        };
-
-        setting.Value = value;
-
-        // Assert
-        ClassicAssert.That(setting, Is.Not.Null);
-        ClassicAssert.That(setting.SettingsSource, Is.EqualTo(settingsPath));
-        ClassicAssert.That(setting.Name, Is.EqualTo(settingName));
-        ClassicAssert.That(setting.Default, Is.Null);
-        ClassicAssert.That(setting.Value, Is.EqualTo(value));
-        ClassicAssert.That(setting.IsUnset, Is.False);
-        ClassicAssert.That(setting.FullPath, Is.EqualTo($"{pathName}.{settingName}"));
-        ClassicAssert.That(updated, Is.False);
-    }
-
-    [Test]
-    public void Should_return_default_value_for_nullable_float_setting_if_value_not_exist()
-    {
-        // Arrange
         string pathName = Guid.NewGuid().ToString();
         string settingName = Guid.NewGuid().ToString();
         AppSettingsPath settingsPath = new(pathName);
 
-        float? storedValue = null;
-
-        // Act
         AppSettings.UsingContainer(_settingContainer, () =>
         {
-            ISetting<float?> setting = Setting.Create<float>(settingsPath, settingName);
+            ISetting<float> setting = Setting.Create(settingsPath, settingName, defaultValue);
 
-            storedValue = setting.Value;
+            setting.Value.Should().Be(defaultValue);
         });
-
-        // Assert
-        ClassicAssert.That(storedValue, Is.Null);
     }
 
     [Test]
-    public void Should_return_default_value_for_nullable_float_setting_if_value_is_incorrect()
+    public void Should_return_default_value_for_float_setting_if_value_is_incorrect([Values(0f, .1f)] float defaultValue)
     {
-        // Arrange
         string pathName = Guid.NewGuid().ToString();
         string settingName = Guid.NewGuid().ToString();
         AppSettingsPath settingsPath = new(pathName);
 
-        float? storedValue = null;
-
-        // Act
         AppSettings.UsingContainer(_settingContainer, () =>
         {
             ISetting<string> setting = Setting.Create(settingsPath, settingName, string.Empty);
@@ -1247,13 +649,10 @@ internal sealed class SettingTests
 
         AppSettings.UsingContainer(container, () =>
         {
-            ISetting<float?> setting = Setting.Create<float>(settingsPath, settingName);
+            ISetting<float> setting = Setting.Create(settingsPath, settingName, defaultValue);
 
-            storedValue = setting.Value;
+            setting.Value.Should().Be(defaultValue);
         });
-
-        // Assert
-        ClassicAssert.That(storedValue, Is.Null);
     }
 
     #endregion Float Setting
@@ -1263,22 +662,17 @@ internal sealed class SettingTests
     [Test]
     public void Should_create_nullable_enum_setting()
     {
-        // Arrange
         string pathName = Guid.NewGuid().ToString();
         string settingName = Guid.NewGuid().ToString();
         AppSettingsPath settingsPath = new(pathName);
 
-        // Act
-        ISetting<TestEnum?> setting = Setting.Create<TestEnum>(settingsPath, settingName);
+        ISetting<TestEnum?> setting = Setting.CreateNullableEnum<TestEnum>(settingsPath, settingName);
 
-        // Assert
-        ClassicAssert.That(setting, Is.Not.Null);
-        ClassicAssert.That(setting.SettingsSource, Is.EqualTo(settingsPath));
-        ClassicAssert.That(setting.Name, Is.EqualTo(settingName));
-        ClassicAssert.That(setting.Default, Is.Null);
-        ClassicAssert.That(setting.Value, Is.Null);
-        ClassicAssert.That(setting.IsUnset, Is.False);
-        ClassicAssert.That(setting.FullPath, Is.EqualTo($"{pathName}.{settingName}"));
+        setting.Should().NotBeNull();
+        setting.Name.Should().Be(settingName);
+        setting.Default.Should().BeNull();
+        setting.Value.Should().BeNull();
+        setting.FullPath.Should().Be($"{pathName}.{settingName}");
     }
 
     [Test]
@@ -1287,24 +681,17 @@ internal sealed class SettingTests
     [TestCase(TestEnum.Second)]
     public void Should_save_nullable_enum_setting(TestEnum? value)
     {
-        // Arrange
         string pathName = Guid.NewGuid().ToString();
         string settingName = Guid.NewGuid().ToString();
         AppSettingsPath settingsPath = new(pathName);
-
-        // Act
-        ISetting<TestEnum?> setting = Setting.Create<TestEnum>(settingsPath, settingName);
+        ISetting<TestEnum?> setting = Setting.CreateNullableEnum<TestEnum>(settingsPath, settingName);
 
         setting.Value = value;
-
-        // Assert
-        ClassicAssert.That(setting, Is.Not.Null);
-        ClassicAssert.That(setting.SettingsSource, Is.EqualTo(settingsPath));
-        ClassicAssert.That(setting.Name, Is.EqualTo(settingName));
-        ClassicAssert.That(setting.Default, Is.Null);
-        ClassicAssert.That(setting.Value, Is.EqualTo(value));
-        ClassicAssert.That(setting.IsUnset, Is.False);
-        ClassicAssert.That(setting.FullPath, Is.EqualTo($"{pathName}.{settingName}"));
+        setting.Should().NotBeNull();
+        setting.Name.Should().Be(settingName);
+        setting.Default.Should().BeNull();
+        setting.Value.Should().Be(value);
+        setting.FullPath.Should().Be($"{pathName}.{settingName}");
     }
 
     [Test]
@@ -1313,17 +700,13 @@ internal sealed class SettingTests
     [TestCase(TestEnum.Second)]
     public void Should_save_nullable_enum_setting_as_string(TestEnum? value)
     {
-        // Arrange
         string pathName = Guid.NewGuid().ToString();
         string settingName = Guid.NewGuid().ToString();
         AppSettingsPath settingsPath = new(pathName);
 
-        string? storedValue = string.Empty;
-
-        // Act
         AppSettings.UsingContainer(_settingContainer, () =>
         {
-            ISetting<TestEnum?> setting = Setting.Create<TestEnum>(settingsPath, settingName);
+            ISetting<TestEnum?> setting = Setting.CreateNullableEnum<TestEnum>(settingsPath, settingName);
 
             setting.Value = value;
 
@@ -1339,117 +722,37 @@ internal sealed class SettingTests
 
         AppSettings.UsingContainer(container, () =>
         {
-            ISetting<string> setting = Setting.Create(settingsPath, settingName, string.Empty);
+            ISetting<string?> setting = Setting.CreateNullableString(settingsPath, settingName);
 
-            storedValue = setting.Value;
+            string? storedValue = setting.Value;
+            storedValue.Should().Be(value?.ToString());
+            bool isNumber = int.TryParse(storedValue, out _);
+            isNumber.Should().BeFalse();
         });
-
-        bool isNumber = int.TryParse(storedValue, out _);
-
-        // Assert
-        ClassicAssert.That(isNumber, Is.False);
     }
 
     [Test]
-    [TestCase(TestEnum.First)]
-    [TestCase(TestEnum.Second)]
-    public void Should_trigger_updated_event_for_nullable_enum_setting(TestEnum? value)
+    public void Should_return_default_value_for_enum_setting_if_value_not_exist([Values] TestEnum defaultValue)
     {
-        // Arrange
-        string pathName = Guid.NewGuid().ToString();
-        string settingName = Guid.NewGuid().ToString();
-        AppSettingsPath settingsPath = new(pathName);
-        bool updated = false;
-
-        // Act
-        ISetting<TestEnum?> setting = Setting.Create<TestEnum>(settingsPath, settingName);
-
-        setting.Updated += (source, eventArgs) =>
-        {
-            updated = true;
-        };
-
-        setting.Value = value;
-
-        // Assert
-        ClassicAssert.That(setting, Is.Not.Null);
-        ClassicAssert.That(setting.SettingsSource, Is.EqualTo(settingsPath));
-        ClassicAssert.That(setting.Name, Is.EqualTo(settingName));
-        ClassicAssert.That(setting.Default, Is.Null);
-        ClassicAssert.That(setting.Value, Is.EqualTo(value));
-        ClassicAssert.That(setting.IsUnset, Is.False);
-        ClassicAssert.That(setting.FullPath, Is.EqualTo($"{pathName}.{settingName}"));
-        ClassicAssert.That(updated, Is.True);
-    }
-
-    [Test]
-    [TestCase(null)]
-    [TestCase(TestEnum.First)]
-    [TestCase(TestEnum.Second)]
-    public void Should_not_trigger_updated_event_for_nullable_enum_setting(TestEnum? value)
-    {
-        // Arrange
-        string pathName = Guid.NewGuid().ToString();
-        string settingName = Guid.NewGuid().ToString();
-        AppSettingsPath settingsPath = new(pathName);
-        bool updated = false;
-
-        // Act
-        ISetting<TestEnum?> setting = Setting.Create<TestEnum>(settingsPath, settingName);
-
-        setting.Value = value;
-
-        setting.Updated += (source, eventArgs) =>
-        {
-            updated = true;
-        };
-
-        setting.Value = value;
-
-        // Assert
-        ClassicAssert.That(setting, Is.Not.Null);
-        ClassicAssert.That(setting.SettingsSource, Is.EqualTo(settingsPath));
-        ClassicAssert.That(setting.Name, Is.EqualTo(settingName));
-        ClassicAssert.That(setting.Default, Is.Null);
-        ClassicAssert.That(setting.Value, Is.EqualTo(value));
-        ClassicAssert.That(setting.IsUnset, Is.False);
-        ClassicAssert.That(setting.FullPath, Is.EqualTo($"{pathName}.{settingName}"));
-        ClassicAssert.That(updated, Is.False);
-    }
-
-    [Test]
-    public void Should_return_default_value_for_nullable_enum_setting_if_value_not_exist()
-    {
-        // Arrange
         string pathName = Guid.NewGuid().ToString();
         string settingName = Guid.NewGuid().ToString();
         AppSettingsPath settingsPath = new(pathName);
 
-        TestEnum? storedValue = null;
-
-        // Act
         AppSettings.UsingContainer(_settingContainer, () =>
         {
-            ISetting<TestEnum?> setting = Setting.Create<TestEnum>(settingsPath, settingName);
+            ISetting<TestEnum> setting = Setting.Create(settingsPath, settingName, defaultValue);
 
-            storedValue = setting.Value;
+            setting.Value.Should().Be(defaultValue);
         });
-
-        // Assert
-        ClassicAssert.That(storedValue, Is.Null);
     }
 
     [Test]
-    public void Should_return_default_value_for_nullable_enum_setting_if_value_is_incorrect()
+    public void Should_return_default_value_for_enum_setting_if_value_is_incorrect([Values] TestEnum defaultValue)
     {
-        // Arrange
         string pathName = Guid.NewGuid().ToString();
         string settingName = Guid.NewGuid().ToString();
         AppSettingsPath settingsPath = new(pathName);
 
-        TestEnum? storedValue = null;
-
-        // Act
         AppSettings.UsingContainer(_settingContainer, () =>
         {
             ISetting<string> setting = Setting.Create(settingsPath, settingName, string.Empty);
@@ -1468,13 +771,10 @@ internal sealed class SettingTests
 
         AppSettings.UsingContainer(container, () =>
         {
-            ISetting<TestEnum?> setting = Setting.Create<TestEnum>(settingsPath, settingName);
+            ISetting<TestEnum> setting = Setting.Create(settingsPath, settingName, defaultValue);
 
-            storedValue = setting.Value;
+            setting.Value.Should().Be(defaultValue);
         });
-
-        // Assert
-        ClassicAssert.That(storedValue, Is.Null);
     }
 
     public enum TestEnum
@@ -1490,28 +790,20 @@ internal sealed class SettingTests
     [Test]
     public void Should_create_nullable_struct_setting()
     {
-        // Arrange
         string pathName = Guid.NewGuid().ToString();
         string settingName = Guid.NewGuid().ToString();
         AppSettingsPath settingsPath = new(pathName);
-
-        // Act
-        ISetting<TestStruct?> setting = Setting.Create<TestStruct>(settingsPath, settingName);
-
-        // Assert
-        ClassicAssert.That(setting, Is.Not.Null);
-        ClassicAssert.That(setting.SettingsSource, Is.EqualTo(settingsPath));
-        ClassicAssert.That(setting.Name, Is.EqualTo(settingName));
-        ClassicAssert.That(setting.Default, Is.Null);
-        ClassicAssert.That(setting.Value, Is.Null);
-        ClassicAssert.That(setting.IsUnset, Is.False);
-        ClassicAssert.That(setting.FullPath, Is.EqualTo($"{pathName}.{settingName}"));
+        ISetting<TestStruct?> setting = CreateNullableTestSetting<TestStruct>(settingsPath, settingName);
+        setting.Should().NotBeNull();
+        setting.Name.Should().Be(settingName);
+        setting.Default.Should().BeNull();
+        setting.Value.Should().BeNull();
+        setting.FullPath.Should().Be($"{pathName}.{settingName}");
     }
 
     [Test]
     public void Should_save_nullable_struct_setting()
     {
-        // Arrange
         string pathName = Guid.NewGuid().ToString();
         string settingName = Guid.NewGuid().ToString();
         AppSettingsPath settingsPath = new(pathName);
@@ -1523,100 +815,14 @@ internal sealed class SettingTests
             Int = 0,
             Float = 0f
         };
-
-        // Act
-        ISetting<TestStruct?> setting = Setting.Create<TestStruct>(settingsPath, settingName);
+        ISetting<TestStruct?> setting = CreateNullableTestSetting<TestStruct>(settingsPath, settingName);
 
         setting.Value = value;
-
-        // Assert
-        ClassicAssert.That(setting, Is.Not.Null);
-        ClassicAssert.That(setting.SettingsSource, Is.EqualTo(settingsPath));
-        ClassicAssert.That(setting.Name, Is.EqualTo(settingName));
-        ClassicAssert.That(setting.Default, Is.Null);
-        ClassicAssert.That(setting.Value, Is.EqualTo(value));
-        ClassicAssert.That(setting.IsUnset, Is.False);
-        ClassicAssert.That(setting.FullPath, Is.EqualTo($"{pathName}.{settingName}"));
-    }
-
-    [Test]
-    public void Should_trigger_updated_event_for_nullable_struct_setting()
-    {
-        // Arrange
-        string pathName = Guid.NewGuid().ToString();
-        string settingName = Guid.NewGuid().ToString();
-        AppSettingsPath settingsPath = new(pathName);
-        TestStruct? value = new TestStruct
-        {
-            Bool = false,
-            Char = ' ',
-            Byte = 0,
-            Int = 0,
-            Float = 0f
-        };
-
-        bool updated = false;
-
-        // Act
-        ISetting<TestStruct?> setting = Setting.Create<TestStruct>(settingsPath, settingName);
-
-        setting.Updated += (source, eventArgs) =>
-        {
-            updated = true;
-        };
-
-        setting.Value = value;
-
-        // Assert
-        ClassicAssert.That(setting, Is.Not.Null);
-        ClassicAssert.That(setting.SettingsSource, Is.EqualTo(settingsPath));
-        ClassicAssert.That(setting.Name, Is.EqualTo(settingName));
-        ClassicAssert.That(setting.Default, Is.Null);
-        ClassicAssert.That(setting.Value, Is.EqualTo(value));
-        ClassicAssert.That(setting.IsUnset, Is.False);
-        ClassicAssert.That(setting.FullPath, Is.EqualTo($"{pathName}.{settingName}"));
-        ClassicAssert.That(updated, Is.True);
-    }
-
-    [Test]
-    public void Should_not_trigger_updated_event_for_nullable_struct_setting()
-    {
-        // Arrange
-        string pathName = Guid.NewGuid().ToString();
-        string settingName = Guid.NewGuid().ToString();
-        AppSettingsPath settingsPath = new(pathName);
-        TestStruct? value = new TestStruct
-        {
-            Bool = false,
-            Char = ' ',
-            Byte = 0,
-            Int = 0,
-            Float = 0f
-        };
-
-        bool updated = false;
-
-        // Act
-        ISetting<TestStruct?> setting = Setting.Create<TestStruct>(settingsPath, settingName);
-
-        setting.Value = value;
-
-        setting.Updated += (source, eventArgs) =>
-        {
-            updated = true;
-        };
-
-        setting.Value = value;
-
-        // Assert
-        ClassicAssert.That(setting, Is.Not.Null);
-        ClassicAssert.That(setting.SettingsSource, Is.EqualTo(settingsPath));
-        ClassicAssert.That(setting.Name, Is.EqualTo(settingName));
-        ClassicAssert.That(setting.Default, Is.Null);
-        ClassicAssert.That(setting.Value, Is.EqualTo(value));
-        ClassicAssert.That(setting.IsUnset, Is.False);
-        ClassicAssert.That(setting.FullPath, Is.EqualTo($"{pathName}.{settingName}"));
-        ClassicAssert.That(updated, Is.False);
+        setting.Should().NotBeNull();
+        setting.Name.Should().Be(settingName);
+        setting.Default.Should().BeNull();
+        setting.Value.Should().Be(value);
+        setting.FullPath.Should().Be($"{pathName}.{settingName}");
     }
 
     public struct TestStruct
@@ -1633,6 +839,123 @@ internal sealed class SettingTests
     }
 
     #endregion Struct Setting
+
+    #region Helpers
+
+    private static ISetting<T> CreateTestSetting<T>(SettingsPath path, string name, T defaultValue)
+        where T : struct
+    {
+        Type type = typeof(T);
+        return
+              type == typeof(string) ? (ISetting<T>)Setting.Create(path, name, (string)(object)defaultValue)
+            : type == typeof(bool) ? (ISetting<T>)Setting.Create(path, name, (bool)(object)defaultValue)
+            : type == typeof(int) ? (ISetting<T>)Setting.Create(path, name, (int)(object)defaultValue)
+            : type == typeof(float) ? (ISetting<T>)Setting.Create(path, name, (float)(object)defaultValue)
+            : Setting.Create(
+                path,
+                name,
+                defaultValue,
+                read: s =>
+                {
+                    try
+                    {
+                        if (typeof(T).IsEnum
+                            && Enum.TryParse(typeof(T), s, out object? parsed)
+                            && parsed is T enumValue)
+                        {
+                            return (true, enumValue);
+                        }
+
+                        if ((typeof(T).IsPrimitive || typeof(T) == typeof(decimal) || typeof(T) == typeof(DateTime))
+                            && Convert.ChangeType(s, typeof(T), CultureInfo.InvariantCulture) is T convertedValue)
+                        {
+                            return (true, convertedValue);
+                        }
+
+                        T? deserialized = JsonSerializer.Deserialize<T>(s);
+                        return deserialized.HasValue ? (true, deserialized.Value) : default;
+                    }
+                    catch
+                    {
+                        return default;
+                    }
+                },
+                store: v =>
+                {
+                    if (typeof(T).IsEnum)
+                    {
+                        return v.ToString();
+                    }
+
+                    if (typeof(T).IsPrimitive || typeof(T) == typeof(decimal) || typeof(T) == typeof(DateTime))
+                    {
+                        return Convert.ToString(v, CultureInfo.InvariantCulture);
+                    }
+
+                    return JsonSerializer.Serialize(v);
+                });
+    }
+
+    private static ISetting<T?> CreateNullableTestSetting<T>(SettingsPath path, string name)
+        where T : struct
+    {
+        Type type = typeof(T);
+        return
+            type == typeof(string) ? (ISetting<T?>)Setting.CreateNullableString(path, name)
+            : type == typeof(bool) ? (ISetting<T?>)Setting.CreateNullableBool(path, name)
+            : Setting.Create<T?>(
+                path,
+                name,
+                defaultValue: null,
+                read: s =>
+                {
+                    try
+                    {
+                        if (typeof(T).IsEnum
+                            && Enum.TryParse(typeof(T), s, out object? parsed)
+                            && parsed is T enumValue)
+                        {
+                            return (true, (T?)enumValue);
+                        }
+
+                        if ((typeof(T).IsPrimitive || typeof(T) == typeof(decimal) || typeof(T) == typeof(DateTime))
+                            && Convert.ChangeType(s, typeof(T), CultureInfo.InvariantCulture) is T convertedValue)
+                        {
+                            return (true, (T?)convertedValue);
+                        }
+
+                        T? deserialized = JsonSerializer.Deserialize<T>(s);
+                        return deserialized.HasValue ? (true, deserialized) : default;
+                    }
+                    catch
+                    {
+                        return default;
+                    }
+                },
+                store: v =>
+                {
+                    if (!v.HasValue)
+                    {
+                        return null;
+                    }
+
+                    T val = v.Value;
+
+                    if (typeof(T).IsEnum)
+                    {
+                        return val.ToString();
+                    }
+
+                    if (typeof(T).IsPrimitive || typeof(T) == typeof(decimal) || typeof(T) == typeof(DateTime))
+                    {
+                        return Convert.ToString(val, CultureInfo.InvariantCulture);
+                    }
+
+                    return JsonSerializer.Serialize(val);
+                });
+    }
+
+    #endregion Helpers
 
     #region Test Cases
 

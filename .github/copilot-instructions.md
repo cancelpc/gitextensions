@@ -17,6 +17,7 @@ git submodule update --init --recursive
 * Files must have CRLF line endings.
 * When creating or modifying code, follow all StyleCop analyzer rules.
 * Test changes locally or verify StyleCop compliance before committing when possible.
+* When reviewing, mention if files in src/app/GitExtensions.Extensibility/ are modified, as these affect the plugin interface version in https://github.com/gitextensions/gitextensions.extensibility.
 
 ## Comments
 
@@ -31,7 +32,7 @@ git submodule update --init --recursive
 * Do not add `/// <inheritdoc />` nor other xmldoc when just implementing interface or abstract members.
 * Do not add XML documentation comments to `TestAccessor` structs or their members.
 * Use correct xmldoc tags, as well as "see", "langword", and "paramref" tags where appropriate.
-* Use single-line tags for simple XML comments, such as for the `<returns>` tag.
+* Use single-line tags for simple XML comments, such as for the `<returns>` or `<params>` tag. Always use multi-line comment for `<summary>`, `<remarks>` and everything else.
 * When adding multi-line XML documentation comments, add an extra space after the `///` *within* the tags to ensure proper formatting and readability. However, do not add a space after the opening `///` tag in the single-line comments.
 For example:
 ```csharp

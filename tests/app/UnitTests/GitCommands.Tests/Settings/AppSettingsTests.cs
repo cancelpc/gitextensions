@@ -1,6 +1,6 @@
 ﻿using System.CodeDom.Compiler;
 using System.Reflection;
-using AwesomeAssertions;
+using System.Text;
 using GitCommands;
 using GitCommands.Settings;
 using GitExtensions.Extensibility.Git;
@@ -9,8 +9,6 @@ using GitUIPluginInterfaces;
 using Microsoft;
 
 namespace GitCommandsTests.Settings;
-
-[TestFixture]
 internal sealed class AppSettingsTests
 {
     private const string SettingsFileContent = @"<?xml version=""1.0"" encoding=""utf-8""?><dictionary />";
@@ -31,11 +29,11 @@ internal sealed class AppSettingsTests
     [TestCase("4.5.2.1", "https://git-extensions-documentation.readthedocs.org/en/release-4.5/")]
     [TestCase("4.5.2x", "https://git-extensions-documentation.readthedocs.org/en/release-4.5/")]
     [TestCase("40.501.123", "https://git-extensions-documentation.readthedocs.org/en/release-40.501/")]
-    public void SetDocumentationBaseUrl_should_currectly_append_version(string version, string expected)
+    public void SetDocumentationBaseUrl_should_currectly_append_version(string? version, string expected)
     {
         AppSettings.GetTestAccessor().ResetDocumentationBaseUrl();
 
-        AppSettings.SetDocumentationBaseUrl(version);
+        AppSettings.SetDocumentationBaseUrl(version!);
         AppSettings.DocumentationBaseUrl.Should().Be(expected);
     }
 
@@ -73,7 +71,7 @@ internal sealed class AppSettingsTests
         });
 
         // Assert
-        ClassicAssert.That(storedValue, Is.EqualTo(defaultValue));
+        storedValue.Should().Be(defaultValue);
     }
 
     [Test]
@@ -114,21 +112,54 @@ internal sealed class AppSettingsTests
         {
             if (isISetting)
             {
-                ClassicAssert.That(storedValue, Is.EqualTo(value ?? string.Empty));
+                storedValue.Should().Be(value ?? string.Empty);
             }
             else
             {
-                ClassicAssert.That(storedValue, Is.EqualTo(value ?? defaultValue));
+                storedValue.Should().Be(value ?? defaultValue);
             }
         }
         else if (Type.GetTypeCode(property.PropertyType) == TypeCode.DateTime)
         {
             // We keep only the date
-            ClassicAssert.That(storedValue, Is.EqualTo(((DateTime)value).Date));
+            storedValue.Should().Be(((DateTime)value).Date);
         }
         else
         {
-            ClassicAssert.That(storedValue, Is.EqualTo(value));
+            storedValue.Should().Be(value);
+        }
+    }
+
+    /// <summary>
+    ///  Verifies that ISetting property names (storage keys) remain stable across changes.
+    /// </summary>
+    [Test]
+    public Task ISetting_properties_should_have_stable_storage_keys()
+    {
+        StringBuilder sb = new();
+        IOrderedEnumerable<PropertyInfo> properties = typeof(AppSettings)
+            .GetProperties(BindingFlags.Public | BindingFlags.Static)
+            .Where(p => IsISettingType(p.PropertyType))
+            .OrderBy(p => p.Name, StringComparer.Ordinal);
+        foreach (PropertyInfo property in properties)
+        {
+            object setting = property.GetValue(null)!;
+            string fullPath = (string)setting.GetType()
+                .GetProperty(nameof(ISetting<int>.FullPath))!
+                .GetValue(setting)!;
+            sb.AppendLine($"{property.Name} = {fullPath}");
+        }
+
+        return Verifier.Verify(sb.ToString());
+
+        static bool IsISettingType(Type type)
+        {
+            if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(ISetting<>))
+            {
+                return true;
+            }
+
+            return type.GetInterfaces().Any(i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(ISetting<>));
         }
     }
 
@@ -195,8 +226,8 @@ internal sealed class AppSettingsTests
             yield return (properties[nameof(AppSettings.ShowResetAllChanges)], true, false, false);
 
             yield return (properties[nameof(AppSettings.ShowConEmuTab)], true, false, true);
-            yield return (properties[nameof(AppSettings.ConEmuStyle)], "Default", true, true);
-            yield return (properties[nameof(AppSettings.ConEmuTerminal)], "bash", true, true);
+            yield return (properties[nameof(AppSettings.ConEmuStyle)], "Default", isNotNullable, true);
+            yield return (properties[nameof(AppSettings.ConEmuTerminal)], "bash", isNotNullable, true);
             yield return (properties[nameof(AppSettings.OutputHistoryDepth)], 20, isNotNullable, isISetting);
             yield return (properties[nameof(AppSettings.OutputHistoryPanelVisible)], false, isNotNullable, isISetting);
             yield return (properties[nameof(AppSettings.ShowOutputHistoryAsTab)], true, isNotNullable, isISetting);

@@ -1,4 +1,4 @@
-using System.ComponentModel;
+﻿using System.ComponentModel;
 using System.Diagnostics.CodeAnalysis;
 using GitCommands;
 using GitCommands.UserRepositoryHistory;
@@ -31,7 +31,7 @@ public partial class UserRepositoriesList : GitExtensionsControl
 
     private readonly TranslationString _cannotOpenTheFolder = new("Cannot open the folder");
 
-    private class SelectedRepositoryItem
+    private sealed class SelectedRepositoryItem
     {
         public bool IsFavourite { get; }
         public Repository Repository { get; }
@@ -88,7 +88,7 @@ public partial class UserRepositoriesList : GitExtensionsControl
 
         _secondaryFont = new Font(AppSettings.Font.FontFamily, AppSettings.Font.SizeInPoints - 1f);
         lblRecentRepositories.Font = new Font(AppSettings.Font.FontFamily, AppSettings.Font.SizeInPoints + 5.5f);
-        lblRecentRepositories.ForeColor.AdaptTextColor();
+        lblRecentRepositories.SetForeColorForBackColor();
 
         textBoxSearch.PlaceholderText = _repositorySearchPlaceholder.Text;
 
@@ -501,7 +501,7 @@ public partial class UserRepositoriesList : GitExtensionsControl
 
     private static string ShortenText(string text, Font font, float maxWidth)
     {
-        char ellipsis = '…';
+        const char ellipsis = '…';
         int width = TextRenderer.MeasureText(text, font).Width;
         if (width < maxWidth)
         {

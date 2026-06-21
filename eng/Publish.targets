@@ -15,14 +15,30 @@
       <Reference Include="Microsoft.Build"/>
       <Using Namespace="Microsoft.Build.Construction"/>
       <Using Namespace="Microsoft.Build.Evaluation"/>
+      <Using Namespace="System.IO"/>
       <Code Type="Fragment" Language="cs">
         <![CDATA[
-        var _solutionFile = SolutionFile.Parse(SolutionPath); 
-        Output = _solutionFile.ProjectsInOrder
-            .Where(proj => proj.ProjectType == SolutionProjectType.KnownToBeMSBuildFormat)
-            .SelectMany(proj => 
+        IEnumerable<string> projectPaths;
+        if (Path.GetExtension(SolutionPath).Equals(".sln", StringComparison.OrdinalIgnoreCase))
+        {
+            var solutionFile = SolutionFile.Parse(SolutionPath);
+            projectPaths = solutionFile.ProjectsInOrder
+                .Where(proj => proj.ProjectType == SolutionProjectType.KnownToBeMSBuildFormat)
+                .Select(proj => proj.AbsolutePath);
+        }
+        else
+        {
+            var repoRoot = Path.GetDirectoryName(SolutionPath) ?? Directory.GetCurrentDirectory();
+            var pluginsRoot = Path.Combine(repoRoot, "src", "plugins");
+            projectPaths = Directory.Exists(pluginsRoot)
+                ? Directory.GetFiles(pluginsRoot, "*.csproj", SearchOption.AllDirectories)
+                : Enumerable.Empty<string>();
+        }
+
+        Output = projectPaths
+            .SelectMany(projectPath =>
                         {
-                            var project = new Project(proj.AbsolutePath, null, null, new ProjectCollection());
+                            var project = new Project(projectPath, null, null, new ProjectCollection());
                             project.SetGlobalProperty("Configuration", BuildConfiguration);
                             project.SetGlobalProperty("ContinuousIntegrationBuild", IsContinuousIntegrationBuild);
                             project.ReevaluateIfNecessary();
